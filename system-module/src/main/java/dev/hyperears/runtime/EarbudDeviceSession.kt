@@ -25,11 +25,14 @@ import dev.hyperears.integration.EarbudAdapter
 import dev.hyperears.integration.HandshakeResult
 import dev.hyperears.integration.InitialProtocolFailureResolution
 import dev.hyperears.integration.PrivateTransportState
+import dev.hyperears.integration.ProtocolDiagnosticsSink
 import dev.hyperears.integration.ProtocolEvent
 import dev.hyperears.integration.ProtocolHandshakeState
 import dev.hyperears.integration.SystemProfileState
 import dev.hyperears.integration.TransportReadiness
+import dev.hyperears.integration.XiberiaMc20Adapter
 import dev.hyperears.integration.standardIntegrationProjection
+import dev.hyperears.settings.ModuleSettingsRuntime
 import java.io.Closeable
 import java.io.IOException
 import java.util.concurrent.atomic.AtomicBoolean
@@ -139,6 +142,33 @@ internal class EarbudDeviceSession(
         },
         externalControlApp = externalControlApp,
     )
+
+    /**
+     * Installs the protocol diagnostics sink on Adapters that support one.
+     *
+     * The raw-frame dump (`XiberiaWire`) and the one-shot read-only probe (`XiberiaProbe`) exist
+     * only while a sink is present, and the sink is only built while detailed logging is enabled.
+     * `ModuleLog` re-checks that switch on every line, so turning detailed logging off silences the
+     * frame log even though the sink stays installed for the rest of the session.
+     *
+     * The whole block is [runCatching]: this is a diagnostics hook, and it must never be able to
+     * fail device-session construction — an exception here would take the session and everything
+     * keyed on it down with it. The Adapter keeps the previous sink when the cast misses, which is
+     * the normal case for every non-MC20 device.
+     */
+    init {
+        runCatching {
+            (initialAdapter as? XiberiaMc20Adapter)?.configureProtocolProbe(
+                if (ModuleSettingsRuntime.current.diagnosticLogging) {
+                    ProtocolDiagnosticsSink { component, message ->
+                        ModuleLog.debug(component, message)
+                    }
+                } else {
+                    null
+                },
+            )
+        }
+    }
 
     fun snapshot(): Snapshot {
         val currentAdapter = adapter

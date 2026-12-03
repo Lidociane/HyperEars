@@ -116,7 +116,8 @@ class MainActivity : ComponentActivity() {
             when (intent?.action) {
                 ModuleContract.ACTION_STATE_CHANGED -> {
                     if (context == null || !dev.hyperears.bridge.BroadcastIdentity.accepts(
-                            context, sentFromPackage, sentFromUid, ModuleContract.BLUETOOTH_PACKAGE)) return
+                            context, sentFromPackage, sentFromUid,
+                            ModuleContract.BLUETOOTH_PACKAGE)) return
                     with(ModuleContract) {
                         val state = intent.readState()
                         val token = intent.readSessionToken()
@@ -286,9 +287,13 @@ class MainActivity : ComponentActivity() {
     ) {
         val address = state.address ?: return
         if (!state.connected) return
-        sendBroadcast(
-            ModuleContract.control(StandardControlRequest.Refresh, address, sessionToken)
-                .addFlags(Intent.FLAG_RECEIVER_FOREGROUND),
+        dev.hyperears.bridge.BroadcastIdentity.send(
+            this,
+            ModuleContract.control(
+                StandardControlRequest.Refresh,
+                address,
+                sessionToken,
+            ).addFlags(Intent.FLAG_RECEIVER_FOREGROUND),
         )
     }
 
@@ -311,7 +316,8 @@ class MainActivity : ComponentActivity() {
         ) {
             return
         }
-        sendBroadcast(
+        dev.hyperears.bridge.BroadcastIdentity.send(
+            this,
             ModuleContract.control(
                 StandardControlRequest.SetNoiseMode(mode),
                 address,

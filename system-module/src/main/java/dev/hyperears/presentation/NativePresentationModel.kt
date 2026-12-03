@@ -51,8 +51,15 @@ data class NativeHeadsetProjection(
             val address = state.address ?: return null
             if (!state.sessionActive) return null
             val battery = state.battery
-            val single = adapter.batterySource == BatterySource.SYSTEM_AGGREGATE ||
-                battery.overall.available || adapter.formFactor == HeadsetFormFactor.HEADPHONES
+            // The single-battery template exists for one *aggregate* value. A decoded
+            // left/right/case snapshot keeps the three-slot layout even while the adapter has
+            // fallen back to the declared `SYSTEM_AGGREGATE` source, which happens on every
+            // private-channel reset: otherwise the charging case of a device that really reported
+            // it is projected away (`chargingCase = unknown`) and `showCaseInPopup` turns false.
+            val single = battery.overall.available ||
+                adapter.formFactor == HeadsetFormFactor.HEADPHONES ||
+                (adapter.batterySource == BatterySource.SYSTEM_AGGREGATE &&
+                    !battery.hasComponentTelemetry)
             val unknown = BatteryReading(null, false)
             return NativeHeadsetProjection(
                 address = address,

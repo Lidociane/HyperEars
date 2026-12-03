@@ -1,5 +1,6 @@
 package dev.hyperears.ui.dashboard
 
+import dev.hyperears.hook.XiberiaSlotCardPolicy
 import dev.hyperears.integration.BatteryReading
 import dev.hyperears.integration.BatterySource
 import dev.hyperears.integration.ControlOwnership
@@ -180,16 +181,35 @@ object DeviceSessionUiProjector {
             add(DeviceMetric("右耳", battery.right.displayValue()))
             add(DeviceMetric("充电盒", battery.case.displayValue()))
         }
-        add(
-            DeviceMetric(
+        modeMetric(session, adapter)?.let { metric -> add(metric) }
+    }
+
+    /**
+     * The dashboard's `模式` row.
+     *
+     * `noiseControl` is the *standard* ANC projection, so it stays `false` for models whose card
+     * borrows MiLink's native row for vendor-owned modes: the XIBERIA MC20 drives `游戏模式` and
+     * the `降低漏音` ⇄ `空间音效` pair through its own `xiberia.*` values, and printing `不支持`
+     * next to a card whose slots do work was simply wrong. Such an adapter reports those values
+     * instead, and a device that answered none of them gets no row at all rather than a
+     * misleading one.
+     */
+    private fun modeMetric(
+        session: DeviceSessionSnapshot,
+        adapter: AdapterSnapshot?,
+    ): DeviceMetric? {
+        if (adapter?.capabilities?.noiseControl != false) {
+            return DeviceMetric(
                 label = "模式",
-                value = if (adapter?.capabilities?.noiseControl == false) {
-                    "不支持"
-                } else {
-                    session.state.noiseMode.displayNameOrUnknown()
-                },
+                value = session.state.noiseMode.displayNameOrUnknown(),
                 kind = DeviceMetricKind.NOISE_MODE,
-            ),
+            )
+        }
+        val vendorMode = XiberiaSlotCardPolicy.summary(session.state) ?: return null
+        return DeviceMetric(
+            label = "模式",
+            value = vendorMode,
+            kind = DeviceMetricKind.NOISE_MODE,
         )
     }
 

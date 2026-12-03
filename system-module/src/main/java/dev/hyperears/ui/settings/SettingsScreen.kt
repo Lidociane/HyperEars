@@ -460,8 +460,10 @@ fun DebugSettingsScreen(
                         )
                         PreferenceDivider()
                         ActionPreference(
-                            title = "预览电量弹窗", detail = "查看当前耳机的原生电量窗口。",
-                            available = !settings.modulePaused, running = false,
+                            title = "预览电量弹窗",
+                            detail = "查看当前耳机的原生电量窗口。",
+                            available = !settings.modulePaused,
+                            running = false,
                             onClick = { preview("popup") },
                         )
                     }

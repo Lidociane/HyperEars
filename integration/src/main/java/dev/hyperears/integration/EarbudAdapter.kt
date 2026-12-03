@@ -356,7 +356,19 @@ abstract class EarbudAdapter(
     fun queryState(featureId: String): List<ByteArray> =
         protocolSession.query(TelemetryQuery.RefreshFeature(featureId))
 
+    /**
+     * Publishes Android's single battery value, unless a decoded component snapshot already exists.
+     *
+     * The aggregate is a *lossy* projection: [EarbudBattery.fromSystemAggregate] fills `left`,
+     * `right` and `overall` with the same number and cannot carry a case level at all, so writing
+     * it over a decoded `0x0A11` answer replaces the real left/right split **and** deletes the
+     * charging case that the device already reported. That lossy write is one of the two ways a
+     * published `case = 100` came back as `case = BatteryReading(percent = null)`, so a component
+     * snapshot is now kept until the device itself supersedes it.
+     */
     fun onSystemBatteryChanged(percent: Int?): Boolean {
+        val current = runtimeState.features.get<BatteryFeatureState>()?.battery
+        if (current != null && current.hasComponentTelemetry) return false
         if (effectiveBatterySource() != BatterySource.SYSTEM_AGGREGATE) return false
         val battery = EarbudBattery.fromSystemAggregate(percent)
         val nextFeatures = runtimeState.features.update(BatteryFeatureState(battery))
@@ -427,6 +439,16 @@ abstract class EarbudAdapter(
         artwork = artwork,
     )
 
+    /**
+     * Drops the evidence of one physical conversation.
+     *
+     * Noise mode always goes: it is vendor *control* state, and keeping it would let the module
+     * claim a mode the device may have changed while the channel was down.
+     *
+     * A decoded battery snapshot goes too: `EarbudDeviceSession` re-publishes Android's aggregate
+     * right after this call, and that aggregate has no case level, so the drop is what keeps the
+     * published value honest while the private channel is down.
+     */
     fun resetProtocolSession() {
         val previousBatterySource = effectiveBatterySource()
         protocolSession.reset()
@@ -622,6 +644,7 @@ object EarbudAdapterRegistry {
     private val flos2Group = GroupMetadata("flos2", "Dreame / TheAstro")
     private val swarmooGroup = GroupMetadata("swarmoo", "SWARMOO / 贝壳王子")
     private val technicsGroup = GroupMetadata("technics", "Technics")
+    private val xiberiaGroup = GroupMetadata("xiberia", "XIBERIA / 西伯利亚")
     private val samsungGroup = GroupMetadata("samsung", "Samsung Galaxy Buds")
     private val standardGroup = GroupMetadata("standard", "标准蓝牙耳机")
 
@@ -675,6 +698,8 @@ object EarbudAdapterRegistry {
         add(Registration(swarmooGroup, ::SwarmooMo3ProAdapter))
         add(Registration(swarmooGroup, ::SwarmooEarbudAdapter))
         add(Registration(technicsGroup, ::TechnicsEarbudAdapter))
+        add(Registration(xiberiaGroup, ::XiberiaMc20Adapter))
+        add(Registration(xiberiaGroup, ::XiberiaEarbudAdapter))
         dev.hyperears.protocol.samsung.SamsungBudsCodec.Model.entries.forEach { model ->
             add(Registration(samsungGroup) { SamsungBuds2ProAdapter(model) })
         }

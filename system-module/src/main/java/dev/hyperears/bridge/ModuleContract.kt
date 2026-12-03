@@ -94,9 +94,12 @@ object ModuleContract {
         NATIVE_HEADSET_PACKAGE,
     )
 
-    fun requestState(replyPackage: String): Intent =
+    fun requestState(
+        replyPackage: String,
+        targetPackage: String = BLUETOOTH_PACKAGE,
+    ): Intent =
         Intent(ACTION_REQUEST_STATE)
-            .setPackage(BLUETOOTH_PACKAGE)
+            .setPackage(targetPackage)
             .putExtra(EXTRA_REPLY_PACKAGE, replyPackage)
 
     fun requestBridgeStatus(replyPackage: String): Intent =
@@ -108,8 +111,9 @@ object ModuleContract {
         request: ControlRequest,
         address: String,
         sessionToken: String,
+        targetPackage: String = BLUETOOTH_PACKAGE,
     ): Intent = Intent(ACTION_CONTROL)
-        .setPackage(BLUETOOTH_PACKAGE)
+        .setPackage(targetPackage)
         .putExtra(EXTRA_ADDRESS, address)
         .putExtra(EXTRA_SESSION_TOKEN, sessionToken)
         .putExtra(EXTRA_CONTROL_ENVELOPE, ControlRequestTransport.encode(request))
