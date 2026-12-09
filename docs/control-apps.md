@@ -34,6 +34,7 @@ Sony | Headphones Connect。
 | MOONDROP 家族（Pudding / MIRAGE / ZZZ-ANGELS-OWS / PILL） | MOONDROP | `com.moondroplab.moondrop.moondrop_app` | 1 |
 | TheAstro OpenPro S2 | 流宇 | `com.tytech.theastro.wear` | 1 |
 | SWARMOO MO3 PRO | 轻链智能 | `com.example.tigerlistening` | 1 |
+| XIBERIA MC20 | XIBERIA | `com.cchip.desheng` | 1 |
 | QCY | QCY | `com.qcymall.googleearphonesetup` | 1 |
 | QCY | QCY（中国版） | `com.qcymall.earphonesetup` | 2 |
 | Sony | Sony \| Sound Connect | `com.sony.songpal.mdr` | 1 |
@@ -98,6 +99,11 @@ App 仍优先。智慧生活还管理其他智能设备，勾选其作用域后�
 [Technics Audio Connect](https://play.google.com/store/apps/details?id=com.panasonic.technicsaudioconnect)，
 以及[水月雨官网下载页](https://moondroplab.com/en/download)指向的 MOONDROP Android 包。
 这些来源未提供需要另外登记的地区包证据；应用显示名称变化本身不新增包名。
+
+XIBERIA（西伯利亚）的 `com.cchip.desheng` 取自贡献者提供的厂商 App 1.9.29 安装包：包名来自
+APK 清单，品牌显示名取自 APK 资源内的品牌文案。该条目尚未在安装环境核对桌面名称、页面跳转
+与进程登记，因此只声明导航目标和退避边界，不表示已实测。协议适配范围见
+[XIBERIA MC20 协议](xiberia-mc20-protocol.md)。
 
 “Adapter 声明顺序”只在同一家族声明了多个控制 App 时使用：
 

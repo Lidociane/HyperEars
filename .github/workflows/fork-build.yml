@@ -1,0 +1,63 @@
+name: Fork debug build
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [xiberia]
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v7
+
+      - name: Validate Gradle wrapper
+        uses: gradle/actions/wrapper-validation@v6
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v6.1.0
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v6
+
+      - name: Assemble debug APK
+        run: ./gradlew --no-daemon :system-module:assembleDebug
+
+      - name: Sign APK with stable fork key
+        run: |
+          set -e
+          BT=$(ls -d "$ANDROID_HOME"/build-tools/* | tail -1)
+          if [ -f signing/fork.jks ]; then
+            KS=signing/fork.jks
+          else
+            KS=fork.jks
+            keytool -genkeypair -v -keystore "$KS" -storetype JKS \
+              -storepass forkpass -keypass forkpass -alias fork \
+              -keyalg RSA -keysize 2048 -validity 10000 \
+              -dname "CN=HyperEars Fork, O=Lidociane, C=CN"
+          fi
+          "$BT/apksigner" sign --ks "$KS" --ks-pass pass:forkpass \
+            --key-pass pass:forkpass --out signed.apk \
+            system-module/build/outputs/apk/debug/*.apk
+          "$BT/apksigner" verify --print-certs signed.apk | head -5
+
+      - name: Upload signed APK
+        uses: actions/upload-artifact@v7
+        with:
+          name: HyperEars-signed
+          path: signed.apk
+
+      - name: Upload generated keystore
+        if: ${{ hashFiles('signing/fork.jks') == '' }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: fork-keystore
+          path: fork.jks

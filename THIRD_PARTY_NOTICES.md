@@ -349,3 +349,14 @@ OnePlus 的核心三态与经典 RFCOMM 端点依据 #94 用户 zyanvan 的复�
   未发现明确许可证，仅核对另一路 BLE/型号方言边界，不引入源码。
 
 固定来源链接、适用范围及测试状态见[OnePlus OPO 协议说明](docs/oneplus-opo-protocol.md)。
+
+## XIBERIA MC20 vendor application research
+
+- XIBERIA（西伯利亚）耳机控制 App，包名 `com.cchip.desheng`，分析版本 1.9.29
+
+仅为互操作性目的只读分析该闭源厂商应用，提取接口事实：CCHIP 经典 SPP 私有帧
+（`FF 03 00` 头、`LEN = total - 8`、无校验、最小 15 字节）、16 位命令号表、电量与
+音量／音效载荷布局，以及 BLE 广播中的产品号（MC20 为 274 / `0x0112`）。HyperEars 据此
+独立实现编解码与适配，不复制任何代码，不分发厂商应用、反编译产物、固件或品牌资源；
+厂商应用及相关商标的权利归其各自权利人所有。适配与证据边界见
+[XIBERIA MC20 协议](docs/xiberia-mc20-protocol.md)。

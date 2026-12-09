@@ -680,7 +680,8 @@ internal class MiLinkServiceHook : HookContext() {
                     when (intent?.action) {
                         ModuleContract.ACTION_STATE_CHANGED -> {
                             if (context != null && BroadcastIdentity.accepts(context,
-                                    sentFromPackage, sentFromUid, ModuleContract.BLUETOOTH_PACKAGE)) {
+                                    sentFromPackage, sentFromUid,
+                                    ModuleContract.BLUETOOTH_PACKAGE)) {
                                 handleStateChanged(intent)
                             }
                         }
@@ -1264,7 +1265,8 @@ internal class MiLinkServiceHook : HookContext() {
         val token = ProcessStateStore.sessionToken(address) ?: return
         val targetContext = context ?: return
         val send = {
-            targetContext.sendBroadcast(
+            BroadcastIdentity.send(
+                targetContext,
                 ModuleContract.control(request, address, token)
                     .addFlags(Intent.FLAG_RECEIVER_FOREGROUND),
             )

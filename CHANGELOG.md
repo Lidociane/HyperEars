@@ -4,6 +4,97 @@
 
 ## [Unreleased]
 
+### 修复
+
+- **XIBERIA MC20 音效格遇到 `00`（无选中）不再置灰**：设备对 `0x0804` 的应答有时是 `0D`（降低漏音）、
+  有时是 `0E`（空间音效），**有时是 `00`**（两项都不启用）。旧实现只接受 `13`／`14`，遇到 `00` 就当成
+  “没有读到值”而不发布状态，卡片音效格因此被置灰（实机日志
+  `rendered XIBERIA MC20 slots … effect=false`）。现在 `00` 是一等合法应答：`parseSoundEffect` 发布
+  `XiberiaSoundEffectFeatureState(mode = null)`（状态存在、但没有选中项），卡片门控改成“状态存在即可
+  点”、`selected` 仍是 `mode == SPATIAL_AUDIO`（`null` 不选中），点击语义是“当前是 `14` 就写 `13`，
+  否则（含 `null`）写 `14`”。控制契约同步从“有 mode 才允许写”放宽为“有状态就允许写”
+  （`XiberiaMc20Adapter.controlRequestContract`）。序列化保持向后兼容：`mode` 仍可空且带默认值，
+  旧载荷照常解码。协议文档 §7.4.1 已记录 `00` 的语义与实机证据（§12 第 31 条待回填闭环条件）。
+- **XIBERIA MC20 音效命令改为实测命令（写 `0x0803`／读 `0x0804`）**：按厂家 App 自身收发帧抓包，
+  「降低漏音／空间音效」的实际命令是 `0x0803`（写 1 字节载荷 `13` = 降低漏音、`14` = 空间音效）与
+  `0x0804`（读，应答载荷首字节就是当前值 `13`／`14`）。`SOUND_EFFECT_SET`／`SOUND_EFFECT_GET` 常量改成
+  这一对，`parseSoundEffect` 接受 `13`／`14`（`00` = 无选中，见上一条）；之前那套“`0x0E0D` 写 + `0x0E0D` ACK 乐观发布 +
+  `0x0E0E` 只证明命令”的临时逻辑（`pendingSoundEffectWrite`、`soundEffectPublished`、
+  `parseSoundEffectResult`、`SoundEffectResult`）已整块删除，音效状态恢复成和其它功能一致的
+  “读回值决定状态”，`0x0804` 也进常规遥测批次（替换掉原来的 `0x0E0E` 查询）。实测确认 `0x0E0D`／
+  `0x0E0E` 是另一族命令（只回结果码、不切换这两个模式），与本功能无关。卡片音效槽位改成“`0x0804`
+  读回有值才可点、按读回值决定开关位置”（见协议文档 §6、§7.4.1）。
+- **充电仓电量不再被系统整机电量覆盖**：已解出左／右／仓三路电量的适配器快照不再被 Android 的
+  单值广播改写（整机值无法表达充电仓），弹窗投影也改为按“快照里有没有三路遥测”选择三格或单值模板，
+  而不是只看适配器声明的电量来源，因此通道重置后已解出的充电仓电量不会再变回
+  `BatteryReading(percent = null)`。
+- **XIBERIA MC20 充电仓电量与音效两格**：`0x0A11` 电量帧里的 `0xFF` 现在只表示“充电状态未上报”，
+  不再连带丢弃同一对里的百分比，充电仓电量因此能显示（`0` 仍表示“未测量”）。音效两格（空间音效／
+  降低漏音）改为按 `0x0804` 的读回值放开，读回什么就高亮什么、没读到值就置灰不可点；没有回包时照旧
+  置灰、不发帧。应用仪表盘的「模式」不再对这类适配器显示“不支持”，改为显示 `xiberia.*` 的实读值，
+  未读到时不显示该项（见协议文档 §4.2、§7.4）。
+
+### 移除
+
+- **移除 XIBERIA MC20 的「切换设备」本机断开动作（整条 handoff 链路）**：该动作不写任何设备帧，只让
+  本机断开这副耳机的 A2DP／HFP，因此卡片上既不能高亮也没有位置；第三格已改成协议里的多点开关（见上）。
+  随之删除：`BluetoothProfileHandoff.kt`（Profile 代理 `disconnect`／`BluetoothDevice.disconnect`／
+  `setConnectionPolicy` 三步降级）、`ModuleContract.ACTION_DEVICE_HANDOFF` 与其 `deviceHandoff(...)`
+  构造器、蓝牙进程 `EarbudSessionService` 的接收分支与 IntentFilter 条目、
+  `EarbudConnectionManager.handoffTarget`、`MiLinkServiceHook.sendDeviceHandoff`、
+  `MiLinkCardEnvironment.handoffSender`、`MiLinkHeadsetDetailExtension` 的 `handoffSender` 参数，以及
+  卡片里的 `handoffBusy`／「处理中」定时器与 `XiberiaSlotCardPolicy.handoff`。
+  `EarbudSessionService` 里 `ACTION_SYSTEM_OWNERSHIP_CLAIMED` 的 MiLink 发送方认证（
+  `isAuthenticatedMiLinkSender`）保留不动；自动会话链路与 A2DP 状态 hook 一行未改。
+- **移除手动会话**：删除了 MiLink 进程内的 `ManualSessionHost`、调试页的「手动会话」区块、对应的
+  两个设置项（`manual_device_address`、`manual_session_reconnect`）以及 `MANUAL_SESSION` 广播协议。
+  会话重新只由自动链路创建：`BluetoothProcessHook`（注入 `com.android.bluetooth`）按系统 A2DP
+  连接事件注册设备，`EarbudConnectionManager` 与 `EarbudDeviceSession` 的既有发现、协议探测与
+  状态发布逻辑一行未改。状态生产者同时恢复为只接受 `com.android.bluetooth`，应用与 MiLink 不再
+  向 MiLink 进程索取状态或转发控制请求。相关实现文档 `docs/manual-session.md` 一并删除。
+
+### 新增耳机适配
+
+- **XIBERIA MC20（西伯利亚）**：新增经典 SPP 私有帧通道与按证据逐项开放的能力面。按用户实机
+  确认的硬件事实，形态为双耳 TWS + 充电仓，电量按左耳／右耳／充电仓三路投影，不使用整机单值；
+  该机没有听筒 ANC 与通透。妙享卡片复用妙享自带的原生降噪三槽位（见下面三条），音量档位只解析、
+  不再有控件；另加只读的固件版本。骨声纹通话降噪在厂商 App 里没有开关、属常驻功能，因此不提供
+  控件；EQ、音效与查找耳机随卡片精简一并删除（请求类型、状态与组帧全部移除，也不再主动读取），
+  多点连接后来作为第三格的「双设备」开关重新加回（`0x0E0B`／`0x0E0C`）。
+  ANC／通透、EQ 自定义增益与 AB FOTA 固件升级明确不实现。
+- **XIBERIA MC20 卡片改用妙享原生三槽位**：不再隐藏原生三项，而是就地改造成「通透」= **游戏模式**
+  （`0x0C01` 写 `1`／`0`，读 `0x0C02`）、「降噪」= **空间音效开关**、「关闭」= **双设备开关**
+  （多点，`0x0E0B` 写 `1`／`0`、`0x0E0C` 读回）。
+  音效是一格而不是两格：`0x0803` 写 `14`（开 = 空间音效）／`13`（关 = 降低漏音）、`0x0804` 读回，
+  因为设备上这两项本来就是同一音效族里互斥的两个值，压成一个两位置开关才不会出现
+  “两格同时亮”或“可点却没有位置”。文案、点击回调、选中态与置灰在每次重绘后重新施加（另有一次
+  `post` 复写），item 的 id、类名、布局与图标载体保持原样。三个开关都只由设备回包解锁：没有值的那格
+  保持文案但不高亮、置灰不可点，会话断开时一起置灰，协议重置后回到无值态。宿主这一行本身是单选，因此
+  把原生选中视觉当**多选高亮**用：三个开关可以同时高亮；点已高亮的「游戏模式」即下发 `0` 取消。
+  原生三格解析不到时（MiLink 改版）退回“隐藏三格 + 宿主行两个自绘开关”的旧表现并记一条 warn（该路径
+  没有「双设备」）。该改造属于【推断可行】：命令号、值域与选中态来源都有实证，MiLink 刷新顺序尚未
+  实机确认，验证要点见协议文档 §12 第 27 条。
+- **XIBERIA MC20 第三格改为「双设备」多点开关**：`0x0E0B` 写单字节（`1` 开 = 允许第二台加入，
+  `0` 关 = 踢掉第二台、本机保持连接），`0x0E0C` 读回当前位置（首字节 `0`／`1`），写后立刻回读确认。
+  新增 `xiberia.multipoint` 状态与 `xiberia.set_multipoint` 请求，`0x0E0C` 进常规遥测批次，也进了
+  `XiberiaFeatureIds.cardBacked`（因此只读到多点也能把卡片挂出来）。闸门与游戏模式一致：只有 `0x0E0C`
+  回过合法值那一格才可点，点击写当前值的取反。厂商侧证据是它的「切换设备」按钮先写 `0x0E0B 00` 再写
+  `01`（关一下再开就把第二台踢掉），本适配直接把这一层语义暴露成可读回的开关（协议文档 §7.4.2、
+  §12 第 29／30 条）。
+- **移除 XIBERIA MC20 的音量档控件**：妙享卡片自带系统音量卡，同一需求不再做第二个入口。删除
+  `XiberiaVolumeDetails` 面板与它的 `›` 入口、`xiberia.set_volume_gear` 请求类型和 `0x0601` 组帧；
+  遥测批次不再查询 `0x0602`，设备主动上报的 `0x0603` 仍解析并进原始帧日志，但不再参与卡片发布门控
+  （`XiberiaFeatureIds.cardBacked` 去掉该状态）。系统音量路由仍归 Android 与 HyperOS。
+- 每个控件都只在读取它的那条命令返回合法帧后才开放，协议重置时清空全部 `xiberia.*` 状态。
+  详细日志下收发路径都会打印 `XiberiaWire` 原始帧 hex（`dir=rx`／`dir=tx`，每种帧一次、每会话
+  上限 64 行）；sink 由宿主在构建设备会话时按 `diagnosticLogging` 注入，未注入时该日志完全不
+  产生，用于校准左／右／仓电量字段与音效模式（`0x0804`）的值。
+- 判型使用规范化名称 `xiberiamc20`，BLE 广播产品号 274（`0x0112`）仅作证据常量。厂商 App
+  `com.cchip.desheng` 登记为导航目标与运行时退避边界。协议、能力映射与证据等级（【实证】／
+  【推断】／【待确认】／【未验证】）见 [XIBERIA MC20 协议](docs/xiberia-mc20-protocol.md)；
+  “`2` = 空间音效”这类语义推断已由抓包定案（音效命令为 `0x0803`／`0x0804`，值域 `13`／`14`），
+  其余推断项集中在「未确认项」。
+
 ## [3.3.0] - 2026-11-13
 
 本版补充 Android 15 的原生弹窗、超级岛与电量通知兼容，新增 OnePlus、FloS2、贝壳王子和

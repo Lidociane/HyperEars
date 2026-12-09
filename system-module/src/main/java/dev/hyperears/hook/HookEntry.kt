@@ -44,9 +44,7 @@ class HookEntry : XposedModule() {
                 }
             }
 
-            else -> ControlAppCatalog.find(param.packageName)
-                ?.let { listOf(ControlAppProcessHook(it)) }
-                .orEmpty()
+            else -> controlAppHooks(param.packageName)
         }
         ModuleLog.debug("Entry", "selected hooks=${hooks.map { it.javaClass.simpleName }} package=${param.packageName}")
 
@@ -71,7 +69,20 @@ class HookEntry : XposedModule() {
         }
     }
 
+    /**
+     * Presence hooks are the default for controller packages; a package may add process-local
+     * runtime fixes that must live next to it.
+     */
+    private fun controlAppHooks(packageName: String): List<HookContext> {
+        val controlApp = ControlAppCatalog.find(packageName) ?: return emptyList()
+        val hooks = mutableListOf<HookContext>(ControlAppProcessHook(controlApp))
+        if (packageName == XIBERIA_PACKAGE) hooks += XiberiaConnectFixHook()
+        return hooks
+    }
+
     private companion object {
+        const val XIBERIA_PACKAGE = "com.cchip.desheng"
+
         val MILINK_PROCESSES = setOf(
             "com.milink.service:audio",
             "com.milink.service:core",

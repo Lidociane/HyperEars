@@ -59,6 +59,20 @@ data class EarbudBattery(
             return fromAggregate(percent)
         }
     }
+
+    /**
+     * True when this value was decoded per component instead of projected from one aggregate.
+     *
+     * The distinction matters because `fromAggregate` fills `left`, `right` **and** `overall` with
+     * the same reading and cannot express a case level at all: a component value has no `overall`
+     * entry, while an aggregate always has one. Android's single battery broadcast therefore never
+     * qualifies, and a decoded `left`/`right`/`case` snapshot always does.
+     *
+     * Computed from the readings, so it has no backing field and no wire representation.
+     */
+    val hasComponentTelemetry: Boolean
+        get() = !overall.available &&
+            (left.available || right.available || case.available)
 }
 
 /**

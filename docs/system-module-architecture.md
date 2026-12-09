@@ -429,6 +429,10 @@ Bluetooth 进程发布的状态包含：
 - 一个版本化 `DeviceFeatureSnapshot`；
 - 地址、会话令牌和单调 revision。
 
+`com.android.bluetooth` 是系统连接会话的唯一生产者：会话创建、`EarbudConnectionManager` 与
+`EarbudDeviceSession` 都只在该进程内运行，状态与控制仍只通过广播信封交换，接收端的发送方
+认证因此只接受这一个已签名生产者。
+
 `FeatureStateTransport` 把完整快照放入单一版本化状态信封；接收端拒绝未知 schema、未知
 状态类型、畸形内容和超限载荷。状态 IPC 不再维护电量、充电、降噪等固定字段的散乱 extra。
 MiLink 和应用 UI 直接消费完整快照，不按 `modelId` 重新访问 Registry。控制请求仍使用独立的
